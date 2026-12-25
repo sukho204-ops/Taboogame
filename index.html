@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TABOO — English Party Board Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- Top Global Bar (shown on setup/ready/summary/gameover) -->
+    <header id="global-header" class="global-header">
+      <div class="brand" id="brand-home" role="button" tabindex="0" title="처음으로">
+        <span class="brand-badge">TABOO</span>
+        <span class="brand-sub">400 English Deck</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-deck" class="icon-pill-btn" type="button" title="단어장 보기">
+          <span aria-hidden="true">📚</span>
+          <span class="btn-label">단어장</span>
+        </button>
+        <button id="btn-open-rules" class="icon-pill-btn" type="button" title="게임 규칙">
+          <span aria-hidden="true">❓</span>
+          <span class="btn-label">규칙</span>
+        </button>
+        <button id="btn-sound-toggle" class="icon-pill-btn" type="button" title="효과음 켜기/끄기" aria-pressed="true">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== SCREEN 1: SETUP ==================== -->
+    <main id="screen-setup" class="screen active">
+      <section class="hero-banner">
+        <h1>금지어를 피해 <span class="accent-text">단어를 설명하세요!</span></h1>
+        <p>주어진 400개의 영어 단어(Easy 200 · Medium 200)로 친구들과 함께 즐기는 Taboo 보드게임</p>
+      </section>
+
+      <!-- Mode Switcher -->
+      <div class="mode-switcher" role="tablist" aria-label="플레이 방식 선택">
+        <button id="tab-mode-mp" class="mode-tab active" type="button" role="tab" aria-selected="true">
+          🌐 각자 폰으로 멀티플레이
+        </button>
+        <button id="tab-mode-local" class="mode-tab" type="button" role="tab" aria-selected="false">
+          📱 한 기기로 플레이 (로컬)
+        </button>
+      </div>
+
+      <!-- MULTIPLAYER ENTRY PANEL -->
+      <div id="mp-entry-view" class="mp-entry-view">
+        <div class="mp-status-bar">
+          <div class="mp-status-left">
+            <span id="fb-status-dot" class="status-dot offline"></span>
+            <span id="fb-status-text">Firebase 연결 설정이 필요합니다</span>
+          </div>
+          <button id="btn-open-fb-modal" class="small-ghost-btn" type="button">⚙️ Firebase 설정</button>
+        </div>
+
+        <div class="mp-entry-grid">
+          <section class="panel mp-card">
+            <div class="panel-header">
+              <h2>👤 내 닉네임</h2>
+            </div>
+            <input id="mp-nickname" class="text-field" type="text" maxlength="14" placeholder="예: 수호, 민수, 지영..." autocomplete="off" />
+            <p class="helper-text">친구들에게 표시될 이름입니다.</p>
+
+            <div class="mp-divider"></div>
+
+            <button id="btn-mp-create" class="primary-cta-btn" type="button">
+              ✨ 새 방 만들기 (방장)
+            </button>
+            <p class="helper-text" style="text-align:center;">방을 만들고 초대 링크를 카톡으로 공유하세요!</p>
+          </section>
+
+          <section class="panel mp-card">
+            <div class="panel-header">
+              <h2>🚪 친구 방 참여하기</h2>
+            </div>
+            <input id="mp-room-code-input" class="text-field code-input" type="text" maxlength="6" placeholder="방 코드 4자리 (예: K7MP)" autocomplete="off" />
+            <button id="btn-mp-join" class="secondary-btn mp-join-btn" type="button">
+              방 참여하기 →
+            </button>
+            <p id="mp-entry-error" class="error-msg" role="alert"></p>
+
+            <div class="role-preview-box">
+              <strong>📱 멀티플레이 역할별 맞춤 화면</strong>
+              <ul>
+                <li><span>🎤 설명자</span> 제시어 카드 + 정답/패스 버튼</li>
+                <li><span>🚨 감시자</span> 상대팀 화면에 카드 + <strong>금지어 버저!</strong></li>
+                <li><span>🤔 팀원</span> 카드는 숨김! 실시간 타이머 & 점수판</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- LOCAL MODE SETUP -->
+      <div id="local-setup-view" class="setup-grid hidden">
+        <!-- Left Column: Teams & Rules -->
+        <div class="setup-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>👥 팀 설정</h2>
+              <button id="btn-add-team" class="small-ghost-btn" type="button">+ 팀 추가</button>
+            </div>
+            <div id="team-list" class="team-list"></div>
+            <p class="helper-text">1팀만 남기면 혼자 연습(솔로) 모드로 플레이할 수 있어요.</p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>⚙️ 게임 규칙</h2>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>턴 제한 시간</span>
+                <small>한 팀이 설명하는 시간</small>
+              </div>
+              <div class="segmented" data-setting="turnSeconds">
+                <button type="button" data-value="30">30초</button>
+                <button type="button" data-value="60" class="active">60초</button>
+                <button type="button" data-value="90">90초</button>
+                <button type="button" data-value="120">120초</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>총 라운드 수</span>
+                <small>각 팀이 번갈아 진행</small>
+              </div>
+              <div class="segmented" data-setting="totalRounds">
+                <button type="button" data-value="2">2</button>
+                <button type="button" data-value="3" class="active">3</button>
+                <button type="button" data-value="5">5</button>
+                <button type="button" data-value="0">무제한</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>턴당 패스 제한</span>
+                <small>어려운 카드 건너뛰기</small>
+              </div>
+              <div class="segmented" data-setting="passLimit">
+                <button type="button" data-value="3">3회</button>
+                <button type="button" data-value="5">5회</button>
+                <button type="button" data-value="0" class="active">무제한</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>금지어 사용 시 감점</span>
+                <small>Taboo 버저 눌렸을 때</small>
+              </div>
+              <div class="segmented" data-setting="tabooPenalty">
+                <button type="button" data-value="-1" class="active">-1점</button>
+                <button type="button" data-value="0">감점 없음</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Column: Deck Filters -->
+        <div class="setup-col">
+          <section class="panel deck-panel">
+            <div class="panel-header">
+              <h2>🃏 카드 덱 선택</h2>
+              <span id="selected-deck-count" class="count-pill">400장 선택됨</span>
+            </div>
+
+            <div class="difficulty-selector" id="difficulty-selector">
+              <button type="button" class="diff-btn active" data-diff="All">
+                <strong>전체</strong>
+                <span>400 단어</span>
+              </button>
+              <button type="button" class="diff-btn" data-diff="Easy">
+                <strong>Easy</strong>
+                <span>입문 · 기초 200</span>
+              </button>
+              <button type="button" class="diff-btn" data-diff="Medium">
+                <strong>Medium</strong>
+                <span>회화 · 파티 200</span>
+              </button>
+            </div>
+
+            <div class="category-toolbar">
+              <span class="cat-title">카테고리 필터</span>
+              <div class="cat-actions">
+                <button id="btn-cat-all" class="text-btn" type="button">전체 선택</button>
+                <span class="sep">·</span>
+                <button id="btn-cat-none" class="text-btn" type="button">전체 해제</button>
+              </div>
+            </div>
+
+            <div id="category-chips" class="category-chips"></div>
+          </section>
+
+          <button id="btn-start-game" class="primary-cta-btn" type="button">
+            <span>🎮 게임 시작하기</span>
+          </button>
+          <p id="setup-error" class="error-msg" role="alert"></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== SCREEN 2: TURN READY ==================== -->
+    <main id="screen-ready" class="screen">
+      <div class="center-stage">
+        <div id="ready-round-pill" class="round-pill">ROUND 1 / 3</div>
+
+        <div id="ready-scoreboard" class="scoreboard-strip"></div>
+
+        <div class="handoff-card">
+          <p class="handoff-eyebrow">다음 설명 차례</p>
+          <h2 id="ready-team-name" class="handoff-team">Team A</h2>
+          <div class="handoff-tips">
+            <div class="tip-item">
+              <span>👀</span>
+              <p><strong>설명자</strong>만 화면을 보고 팀원들에게 단어를 설명하세요.</p>
+            </div>
+            <div class="tip-item">
+              <span>🚨</span>
+              <p><strong>상대팀 감시자</strong>는 옆에서 금지어를 말하는지 지켜보세요!</p>
+            </div>
+          </div>
+          <div class="deck-remaining-info">
+            남은 카드: <strong id="ready-cards-left">400</strong>장
+          </div>
+          <button id="btn-begin-turn" class="primary-cta-btn" type="button">
+            ⏱️ 턴 시작하기!
+          </button>
+        </div>
+
+        <button id="btn-ready-end-game" class="ghost-danger-btn" type="button">게임 종료하고 결과 보기</button>
+      </div>
+    </main>
+
+    <!-- ==================== SCREEN 3: ACTIVE PLAY ==================== -->
+    <main id="screen-play" class="screen">
+      <div class="play-layout">
+        <!-- Play HUD -->
+        <div class="play-hud">
+          <div class="hud-team">
+            <span id="play-team-dot" class="team-dot"></span>
+            <span id="play-team-name" class="hud-team-name">Team A</span>
+          </div>
+
+          <div class="hud-timer" id="hud-timer">
+            <span id="timer-display">60</span>
+            <span class="timer-unit">s</span>
+          </div>
+
+          <div class="hud-right">
+            <div class="hud-turn-score" title="이번 턴 점수">
+              <span id="play-turn-score">0</span><small>점</small>
+            </div>
+            <button id="btn-pause" class="hud-pause-btn" type="button" title="일시정지 (Esc)">⏸</button>
+          </div>
+        </div>
+
+        <!-- Timer Progress Bar -->
+        <div class="timer-bar-track">
+          <div id="timer-bar-fill" class="timer-bar-fill"></div>
+        </div>
+
+        <!-- The Physical Taboo Card -->
+        <div class="card-arena">
+          <article id="taboo-card" class="taboo-card">
+            <div class="card-top-meta">
+              <span id="card-difficulty" class="diff-tag easy">Easy</span>
+              <span id="card-category" class="cat-tag">Food & Drink</span>
+            </div>
+
+            <div class="card-target-header">
+              <h1 id="card-word" class="target-word">Apple</h1>
+            </div>
+
+            <div class="card-divider">
+              <span>🚫 금지 단어 · DON'T SAY</span>
+            </div>
+
+            <ul id="card-taboo-list" class="taboo-list">
+              <li>Red</li>
+              <li>Fruit</li>
+              <li>Sweet</li>
+              <li>Pie</li>
+              <li>Tree</li>
+            </ul>
+          </article>
+          <div id="card-feedback-badge" class="feedback-badge" aria-live="polite"></div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="action-dock">
+          <button id="btn-action-taboo" class="action-btn btn-taboo" type="button">
+            <span class="action-icon">🚨</span>
+            <span class="action-label">금지어</span>
+            <span id="taboo-btn-sub" class="action-sub">-1점 · ←</span>
+          </button>
+
+          <button id="btn-action-pass" class="action-btn btn-pass" type="button">
+            <span class="action-icon">⏭️</span>
+            <span class="action-label">패스</span>
+            <span id="pass-btn-sub" class="action-sub">무제한 · ↓</span>
+          </button>
+
+          <button id="btn-action-correct" class="action-btn btn-correct" type="button">
+            <span class="action-icon">✅</span>
+            <span class="action-label">정답!</span>
+            <span class="action-sub">+1점 · Space</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card compact">
+          <h2>⏸ 일시정지</h2>
+          <p class="muted">잠시 숨을 고르세요. 카드는 가려져 있습니다.</p>
+          <div class="modal-stack-btns">
+            <button id="btn-resume" class="primary-cta-btn" type="button">▶ 계속하기</button>
+            <button id="btn-end-turn-early" class="secondary-btn" type="button">이번 턴 바로 종료</button>
+            <button id="btn-quit-to-setup" class="ghost-danger-btn" type="button">게임 중단 (설정으로)</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== SCREEN 4: TURN SUMMARY ==================== -->
+    <main id="screen-summary" class="screen">
+      <div class="summary-stage">
+        <div class="summary-header">
+          <span class="time-up-badge">⏰ TIME'S UP!</span>
+          <h2 id="summary-title">Team A 턴 종료</h2>
+          <div id="summary-turn-delta" class="turn-delta positive">+4점</div>
+        </div>
+
+        <section class="panel review-panel">
+          <div class="panel-header">
+            <h3>이번 턴 카드 기록</h3>
+            <span class="helper-inline">잘못 눌렀다면 상태를 탭해서 수정하세요</span>
+          </div>
+          <div id="summary-card-list" class="summary-card-list"></div>
+        </section>
+
+        <div id="summary-scoreboard" class="scoreboard-strip"></div>
+
+        <div class="summary-actions">
+          <button id="btn-next-turn" class="primary-cta-btn" type="button">다음 팀 차례로 →</button>
+          <button id="btn-finish-now" class="secondary-btn" type="button">지금 게임 끝내기</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== SCREEN 5: GAME OVER ==================== -->
+    <main id="screen-gameover" class="screen">
+      <div class="center-stage">
+        <div class="winner-card">
+          <div class="trophy-icon">🏆</div>
+          <p class="handoff-eyebrow">FINAL RESULTS</p>
+          <h1 id="winner-headline" class="winner-headline">Team A 우승!</h1>
+          <p id="winner-subtext" class="muted">축하합니다! 최고의 호흡이었어요.</p>
+
+          <div id="final-standings" class="final-standings"></div>
+
+          <div class="gameover-actions">
+            <button id="btn-play-again" class="primary-cta-btn" type="button">🔄 같은 설정으로 다시 하기</button>
+            <button id="btn-back-setup" class="secondary-btn" type="button">⚙️ 새 게임 설정</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== MP SCREEN 1: LOBBY ==================== -->
+    <main id="screen-mp-lobby" class="screen">
+      <div class="mp-lobby-top">
+        <div class="room-code-box">
+          <span class="room-code-label">ROOM CODE</span>
+          <strong id="mp-lobby-code" class="room-code-value">----</strong>
+        </div>
+        <div class="mp-lobby-actions">
+          <button id="btn-mp-copy-link" class="icon-pill-btn accent-pill" type="button">🔗 초대 링크 복사</button>
+          <button id="btn-mp-leave" class="ghost-danger-btn" type="button">나가기</button>
+        </div>
+      </div>
+
+      <div class="setup-grid">
+        <!-- Left: Teams & Players -->
+        <div class="setup-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>👥 팀 & 참가자 <span id="mp-player-count" class="count-inline">0명</span></h2>
+              <button id="btn-mp-add-team" class="small-ghost-btn hidden" type="button">+ 팀 추가</button>
+            </div>
+            <div id="mp-lobby-teams" class="mp-team-grid"></div>
+            <p class="helper-text">각자 원하는 팀의 <strong>참여</strong> 버튼을 눌러 팀을 나눌 수 있어요.</p>
+          </section>
+        </div>
+
+        <!-- Right: Host Settings or Guest Read-Only -->
+        <div class="setup-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>⚙️ 게임 설정</h2>
+              <span id="mp-role-badge" class="count-pill">방장</span>
+            </div>
+
+            <div id="mp-host-settings">
+              <div class="setting-row">
+                <div class="setting-label"><span>턴 제한 시간</span></div>
+                <div class="segmented" data-mp-setting="turnSeconds">
+                  <button type="button" data-value="30">30초</button>
+                  <button type="button" data-value="60" class="active">60초</button>
+                  <button type="button" data-value="90">90초</button>
+                  <button type="button" data-value="120">120초</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label"><span>총 라운드 수</span></div>
+                <div class="segmented" data-mp-setting="totalRounds">
+                  <button type="button" data-value="2">2</button>
+                  <button type="button" data-value="3" class="active">3</button>
+                  <button type="button" data-value="5">5</button>
+                  <button type="button" data-value="0">무제한</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label"><span>턴당 패스 제한</span></div>
+                <div class="segmented" data-mp-setting="passLimit">
+                  <button type="button" data-value="3">3회</button>
+                  <button type="button" data-value="5">5회</button>
+                  <button type="button" data-value="0" class="active">무제한</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label"><span>금지어 감점</span></div>
+                <div class="segmented" data-mp-setting="tabooPenalty">
+                  <button type="button" data-value="-1" class="active">-1점</button>
+                  <button type="button" data-value="0">없음</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label"><span>난이도</span></div>
+                <div class="segmented" data-mp-setting="difficulty">
+                  <button type="button" data-value="All" class="active">전체(400)</button>
+                  <button type="button" data-value="Easy">Easy(200)</button>
+                  <button type="button" data-value="Medium">Medium(200)</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="mp-guest-settings" class="guest-settings-summary hidden"></div>
+          </section>
+
+          <button id="btn-mp-start-game" class="primary-cta-btn hidden" type="button">
+            🎮 멀티플레이 게임 시작!
+          </button>
+          <div id="mp-guest-wait-msg" class="wait-banner hidden">
+            ⏳ 방장이 게임을 시작할 때까지 기다리고 있어요...
+          </div>
+          <p id="mp-lobby-error" class="error-msg" role="alert"></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== MP SCREEN 2: TURN READY ==================== -->
+    <main id="screen-mp-ready" class="screen">
+      <div class="center-stage">
+        <div id="mp-ready-round" class="round-pill">ROUND 1 / 3</div>
+        <div id="mp-ready-scoreboard" class="scoreboard-strip"></div>
+
+        <div class="handoff-card">
+          <p class="handoff-eyebrow">이번 턴 설명자</p>
+          <h2 id="mp-ready-giver" class="handoff-team">민수 (Team A)</h2>
+          <div id="mp-my-role-banner" class="my-role-banner"></div>
+          <div class="deck-remaining-info">남은 카드: <strong id="mp-ready-cards-left">400</strong>장</div>
+
+          <button id="btn-mp-begin-turn" class="primary-cta-btn hidden" type="button">
+            ⏱️ 턴 시작하기!
+          </button>
+          <div id="mp-ready-wait" class="wait-banner hidden">
+            ⏳ 설명자가 턴을 시작할 때까지 대기 중...
+          </div>
+        </div>
+
+        <button id="btn-mp-ready-end" class="ghost-danger-btn hidden" type="button">게임 종료하고 결과 보기</button>
+      </div>
+    </main>
+
+    <!-- ==================== MP SCREEN 3: ACTIVE PLAY ==================== -->
+    <main id="screen-mp-play" class="screen">
+      <div class="play-layout">
+        <div class="play-hud">
+          <div class="hud-team">
+            <span id="mp-play-team-dot" class="team-dot"></span>
+            <span id="mp-play-team-name" class="hud-team-name">Team A</span>
+          </div>
+
+          <div class="hud-timer" id="mp-hud-timer">
+            <span id="mp-timer-display">60</span>
+            <span class="timer-unit">s</span>
+          </div>
+
+          <div class="hud-right">
+            <div class="hud-turn-score" title="이번 턴 점수">
+              <span id="mp-play-turn-score">0</span><small>점</small>
+            </div>
+            <button id="btn-mp-pause" class="hud-pause-btn hidden" type="button" title="일시정지">⏸</button>
+          </div>
+        </div>
+
+        <div class="timer-bar-track">
+          <div id="mp-timer-bar-fill" class="timer-bar-fill"></div>
+        </div>
+
+        <!-- Role Indicator Strip -->
+        <div id="mp-play-role-strip" class="play-role-strip"></div>
+
+        <!-- Live Event Toast -->
+        <div id="mp-live-toast" class="mp-live-toast hidden"></div>
+
+        <!-- VIEW A: CARD (Visible to Clue Giver & Opposing Watchers) -->
+        <div id="mp-card-arena" class="card-arena">
+          <article id="mp-taboo-card" class="taboo-card">
+            <div class="card-top-meta">
+              <span id="mp-card-difficulty" class="diff-tag easy">Easy</span>
+              <span id="mp-card-category" class="cat-tag">Food & Drink</span>
+            </div>
+            <div class="card-target-header">
+              <h1 id="mp-card-word" class="target-word">Apple</h1>
+            </div>
+            <div class="card-divider">
+              <span>🚫 금지 단어 · DON'T SAY</span>
+            </div>
+            <ul id="mp-card-taboo-list" class="taboo-list"></ul>
+          </article>
+        </div>
+
+        <!-- VIEW B: GUESSER STAGE (Card Hidden for Teammates!) -->
+        <div id="mp-guesser-arena" class="guesser-arena hidden">
+          <div class="guesser-hero">
+            <div class="guesser-icon">🤫</div>
+            <h2>카드가 숨겨져 있습니다!</h2>
+            <p><strong id="mp-guesser-giver-name">설명자</strong>의 설명을 듣고 정답을 외치세요!</p>
+          </div>
+          <div class="panel guesser-feed-panel">
+            <div class="panel-header">
+              <h3>⚡ 이번 턴 실시간 기록</h3>
+            </div>
+            <div id="mp-guesser-feed" class="guesser-feed"></div>
+          </div>
+        </div>
+
+        <!-- ROLE-BASED ACTION DOCKS -->
+        <!-- Clue Giver Controls -->
+        <div id="mp-dock-giver" class="action-dock mp-dock-2 hidden">
+          <button id="btn-mp-pass" class="action-btn btn-pass" type="button">
+            <span class="action-icon">⏭️</span>
+            <span class="action-label">패스</span>
+            <span id="mp-pass-sub" class="action-sub">무제한</span>
+          </button>
+          <button id="btn-mp-correct" class="action-btn btn-correct" type="button">
+            <span class="action-icon">✅</span>
+            <span class="action-label">정답!</span>
+            <span class="action-sub">+1점</span>
+          </button>
+        </div>
+
+        <!-- Opposing Watcher Buzzer -->
+        <div id="mp-dock-watcher" class="mp-dock-1 hidden">
+          <button id="btn-mp-taboo" class="action-btn btn-taboo mega-buzzer" type="button">
+            <span class="action-icon">🚨</span>
+            <span class="action-label">금지어 버저! (TABOO!)</span>
+            <span id="mp-taboo-sub" class="action-sub">금지어를 말하면 즉시 누르세요 (-1점)</span>
+          </button>
+        </div>
+
+        <!-- Guesser Footer -->
+        <div id="mp-dock-guesser" class="wait-banner hidden">
+          🗣️ 설명자가 금지어 없이 설명하는 단어를 맞춰보세요!
+        </div>
+      </div>
+
+      <!-- MP Pause Overlay -->
+      <div id="mp-pause-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-card compact">
+          <h2>⏸ 일시정지됨</h2>
+          <p class="muted">게임이 잠시 멈췄습니다.</p>
+          <div id="mp-pause-controls" class="modal-stack-btns">
+            <button id="btn-mp-resume" class="primary-cta-btn" type="button">▶ 계속하기</button>
+            <button id="btn-mp-end-turn" class="secondary-btn" type="button">이번 턴 바로 종료</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== MP SCREEN 4: TURN SUMMARY ==================== -->
+    <main id="screen-mp-summary" class="screen">
+      <div class="summary-stage">
+        <div class="summary-header">
+          <span class="time-up-badge">⏰ TIME'S UP!</span>
+          <h2 id="mp-summary-title">Team A 턴 종료</h2>
+          <div id="mp-summary-delta" class="turn-delta positive">+0점</div>
+        </div>
+
+        <section class="panel review-panel">
+          <div class="panel-header">
+            <h3>이번 턴 카드 기록</h3>
+            <span id="mp-summary-edit-hint" class="helper-inline">방장/설명자가 탭하여 수정 가능</span>
+          </div>
+          <div id="mp-summary-list" class="summary-card-list"></div>
+        </section>
+
+        <div id="mp-summary-scoreboard" class="scoreboard-strip"></div>
+
+        <div class="summary-actions">
+          <button id="btn-mp-next-turn" class="primary-cta-btn hidden" type="button">다음 차례로 →</button>
+          <button id="btn-mp-finish-now" class="secondary-btn hidden" type="button">지금 게임 끝내기</button>
+          <div id="mp-summary-wait" class="wait-banner hidden">⏳ 방장이 다음 차례로 넘어갈 때까지 대기 중...</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== MP SCREEN 5: GAME OVER ==================== -->
+    <main id="screen-mp-gameover" class="screen">
+      <div class="center-stage">
+        <div class="winner-card">
+          <div class="trophy-icon">🏆</div>
+          <p class="handoff-eyebrow">MULTIPLAYER FINAL RESULTS</p>
+          <h1 id="mp-winner-headline" class="winner-headline">우승!</h1>
+          <p id="mp-winner-subtext" class="muted"></p>
+
+          <div id="mp-final-standings" class="final-standings"></div>
+
+          <div class="gameover-actions">
+            <button id="btn-mp-rematch" class="primary-cta-btn hidden" type="button">🔄 로비로 돌아가서 다시 하기</button>
+            <button id="btn-mp-gameover-leave" class="secondary-btn" type="button">🚪 방 나가기</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: DECK BROWSER ==================== -->
+  <div id="modal-deck" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="deck-modal-title">📚 전체 단어장 (400 Words)</h2>
+        <button class="close-modal-btn" data-close="modal-deck" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="deck-browser-controls">
+        <input id="deck-search-input" type="search" placeholder="단어 또는 금지어 검색 (예: Apple, Coffee...)" />
+        <select id="deck-filter-diff" aria-label="난이도 필터">
+          <option value="All">모든 난이도</option>
+          <option value="Easy">Easy (200)</option>
+          <option value="Medium">Medium (200)</option>
+        </select>
+        <select id="deck-filter-cat" aria-label="카테고리 필터">
+          <option value="All">모든 카테고리</option>
+        </select>
+      </div>
+      <div id="deck-browser-stats" class="deck-browser-stats">400개 표시 중</div>
+      <div id="deck-browser-grid" class="deck-browser-grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RULES ==================== -->
+  <div id="modal-rules" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="rules-modal-title">❓ Taboo 게임 규칙</h2>
+        <button class="close-modal-btn" data-close="modal-rules" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="rules-body">
+        <ol class="rules-list">
+          <li><strong>팀 구성:</strong> 2팀 이상으로 나누고, 매 턴 한 명이 <em>설명자</em>가 됩니다.</li>
+          <li><strong>목표:</strong> 제한 시간 내에 카드 맨 위의 <strong>제시어</strong>를 팀원들이 맞추도록 영어로(또는 자유롭게) 설명하세요.</li>
+          <li><strong>금지어 규칙:</strong> 아래 적힌 <strong>5개의 금지 단어</strong>(및 제시어 자체, 그 파생어)는 절대 말할 수 없습니다!</li>
+          <li><strong>감시자:</strong> 상대팀 1명이 설명자 옆에서 카드를 같이 보며, 금지어를 말하면 즉시 <strong>🚨 금지어</strong> 버튼을 누릅니다.</li>
+          <li><strong>점수 계산:</strong> 정답 <strong>+1점</strong>, 금지어 사용 시 <strong>-1점</strong>(설정 가능), 패스 <strong>0점</strong>. 모든 라운드 종료 후 최고 점수 팀이 승리합니다!</li>
+        </ol>
+        <div class="shortcut-box">
+          <strong>⌨️ 키보드 단축키 (PC 플레이)</strong>
+          <div class="shortcut-grid">
+            <span><kbd>Space</kbd> / <kbd>→</kbd> 정답</span>
+            <span><kbd>←</kbd> / <kbd>Backspace</kbd> 금지어</span>
+            <span><kbd>↓</kbd> / <kbd>P</kbd> 패스</span>
+            <span><kbd>Esc</kbd> 일시정지</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FIREBASE CONFIG ==================== -->
+  <div id="modal-firebase" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fb-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="fb-modal-title">🔥 Firebase Realtime Database 연결</h2>
+        <button class="close-modal-btn" data-close="modal-firebase" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="rules-body">
+        <p style="margin-top:0;">Firebase 무료 프로젝트의 <code>firebaseConfig</code> JSON 또는 <strong>Realtime Database URL</strong>을 붙여넣으면 즉시 멀티플레이가 활성화됩니다. (자세한 방법은 <code>FIREBASE_SETUP.md</code> 참고)</p>
+        <textarea id="fb-config-input" class="fb-textarea" rows="7" placeholder='{
+  "apiKey": "...",
+  "databaseURL": "https://your-project-default-rtdb.firebaseio.com",
+  "projectId": "..."
+}'></textarea>
+        <p id="fb-config-error" class="error-msg" style="margin-top:6px;"></p>
+        <div class="modal-stack-btns" style="margin-top:10px;">
+          <button id="btn-fb-save" class="primary-cta-btn" type="button">💾 저장하고 연결하기</button>
+          <button id="btn-fb-clear" class="ghost-danger-btn" type="button">저장된 설정 초기화</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Compat SDKs (no build step required) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="data/words.js"></script>
+  <script src="app.js"></script>
+  <script src="multiplayer.js"></script>
+</body>
+</html>
