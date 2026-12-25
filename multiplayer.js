@@ -56,6 +56,7 @@
     btnFbClear: $("btn-fb-clear"),
 
     mpNickname: $("mp-nickname"),
+    mpEntryFormat: $("mp-entry-format"),
     mpRoomCodeInput: $("mp-room-code-input"),
     btnMpCreate: $("btn-mp-create"),
     btnMpJoin: $("btn-mp-join"),
@@ -304,6 +305,9 @@
     mp.nickname = nick;
     localStorage.setItem(LS_NICK_KEY, nick);
 
+    const selectedFormatBtn = els.mpEntryFormat && els.mpEntryFormat.querySelector("button.active");
+    const chosenFormat = selectedFormatBtn ? selectedFormatBtn.dataset.value : "team";
+
     const code = generateRoomCode();
     const initialRoom = {
       code,
@@ -311,7 +315,7 @@
       phase: "lobby",
       createdAt: serverNow(),
       settings: {
-        gameFormat: "team",
+        gameFormat: chosenFormat,
         turnSeconds: 60,
         totalRounds: 3,
         passLimit: 0,
@@ -1482,6 +1486,16 @@
       els.fbConfigInput.value = "";
       initFirebase();
     });
+
+    // Entry format selector (팀전 / 개인전)
+    if (els.mpEntryFormat) {
+      els.mpEntryFormat.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          els.mpEntryFormat.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+      });
+    }
 
     // Create / Join
     els.btnMpCreate.addEventListener("click", createRoom);
