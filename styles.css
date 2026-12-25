@@ -1907,3 +1907,82 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==================== FFA INDIVIDUAL MODE STYLES ==================== */
+.last-result-banner {
+  width: 100%;
+  text-align: center;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.94rem;
+  font-weight: 800;
+  animation: fadeUp 0.25s ease;
+}
+
+.last-result-banner.win {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #a7f3d0;
+}
+
+.last-result-banner.timeout {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.ffa-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ffa-prompt {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #a7f3d0;
+}
+
+.ffa-player-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.ffa-winner-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 13px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #10b981, #059669);
+  color: #fff;
+  font-size: 0.98rem;
+  font-weight: 800;
+  box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.65);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.ffa-winner-btn:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.ffa-winner-btn:active {
+  transform: scale(0.95);
+}
+
+.ffa-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.compact-btn {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+}

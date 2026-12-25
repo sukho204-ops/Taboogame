@@ -4,6 +4,7 @@
   const ALL_WORDS = Array.isArray(window.TABOO_WORDS) ? window.TABOO_WORDS : [];
   const WORD_BY_ID = new Map(ALL_WORDS.map((w) => [w.id, w]));
   const TEAM_COLORS = ["#f43f5e", "#38bdf8", "#10b981", "#f59e0b"];
+  const PLAYER_COLORS = ["#f43f5e", "#38bdf8", "#10b981", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6", "#fb923c"];
   const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const LS_FB_KEY = "taboo_firebase_config_v1";
   const LS_NICK_KEY = "taboo_nickname_v1";
@@ -64,6 +65,8 @@
     mpLobbyCode: $("mp-lobby-code"),
     btnMpCopyLink: $("btn-mp-copy-link"),
     btnMpLeave: $("btn-mp-leave"),
+    mpLobbyRosterTitle: $("mp-lobby-roster-title"),
+    mpLobbyRosterHelper: $("mp-lobby-roster-helper"),
     mpPlayerCount: $("mp-player-count"),
     btnMpAddTeam: $("btn-mp-add-team"),
     mpLobbyTeams: $("mp-lobby-teams"),
@@ -77,6 +80,7 @@
     // Ready
     mpReadyRound: $("mp-ready-round"),
     mpReadyScoreboard: $("mp-ready-scoreboard"),
+    mpReadyLastResult: $("mp-ready-last-result"),
     mpReadyGiver: $("mp-ready-giver"),
     mpMyRoleBanner: $("mp-my-role-banner"),
     mpReadyCardsLeft: $("mp-ready-cards-left"),
@@ -110,6 +114,12 @@
     btnMpPass: $("btn-mp-pass"),
     btnMpCorrect: $("btn-mp-correct"),
     mpPassSub: $("mp-pass-sub"),
+
+    mpDockGiverFfa: $("mp-dock-giver-ffa"),
+    mpFfaPlayers: $("mp-ffa-players"),
+    btnMpFfaTaboo: $("btn-mp-ffa-taboo"),
+    btnMpFfaPass: $("btn-mp-ffa-pass"),
+    mpFfaPassLabel: $("mp-ffa-pass-label"),
 
     mpDockWatcher: $("mp-dock-watcher"),
     btnMpTaboo: $("btn-mp-taboo"),
@@ -251,11 +261,16 @@
     return Object.values(room.teams).sort((a, b) => a.order - b.order);
   }
 
+  function isFfa(room = mp.roomData) {
+    return !!(room && room.settings && room.settings.gameFormat === "ffa");
+  }
+
   function getMyRole(room = mp.roomData) {
     if (!room || !room.turn) return "guesser";
     const me = room.players && room.players[mp.uid];
     if (!me) return "guesser";
     if (room.turn.clueGiverId === mp.uid) return "giver";
+    if (isFfa(room)) return "guesser";
     if (me.teamId === room.turn.teamId) return "guesser";
     return "watcher";
   }
@@ -296,6 +311,7 @@
       phase: "lobby",
       createdAt: serverNow(),
       settings: {
+        gameFormat: "team",
         turnSeconds: 60,
         totalRounds: 3,
         passLimit: 0,
@@ -515,54 +531,81 @@
     const players = getPlayersArray(room);
     const teams = getTeamsArray(room);
     const host = isHost(room);
+    const ffa = isFfa(room);
 
-    els.mpPlayerCount.textContent = `${players.length}명`;
+    els.mpLobbyRosterTitle.innerHTML = ffa
+      ? `🙋 참가자 목록 <span class="count-inline">${players.length}명</span>`
+      : `👥 팀 & 참가자 <span class="count-inline">${players.length}명</span>`;
+    els.mpLobbyRosterHelper.innerHTML = ffa
+      ? "<strong>개인전 모드:</strong> 돌아가며 설명하고, 맞춘 사람 이름을 눌러 점수를 주면 바로 다음 사람으로 넘어갑니다!"
+      : "각자 원하는 팀의 <strong>참여</strong> 버튼을 눌러 팀을 나눌 수 있어요.";
+
     els.mpRoleBadge.textContent = host ? "👑 방장" : "참가자";
-    els.btnMpAddTeam.classList.toggle("hidden", !host || teams.length >= 4);
+    els.btnMpAddTeam.classList.toggle("hidden", ffa || !host || teams.length >= 4);
 
     els.mpLobbyTeams.innerHTML = "";
-    teams.forEach((team) => {
-      const members = players.filter((p) => p.teamId === team.id);
-      const amInTeam = members.some((p) => p.uid === mp.uid);
-
+    if (ffa) {
       const box = document.createElement("div");
       box.className = "mp-team-box";
-      box.style.borderColor = amInTeam ? team.color : "";
       box.innerHTML = `
-        <div class="mp-team-box-head">
-          <div class="mp-team-title">
-            <span class="team-dot" style="background:${team.color}; color:${team.color};"></span>
-            <span>${escapeHtml(team.name)}</span>
-            <small style="color:var(--text-muted); font-weight:600;">(${members.length}명)</small>
-          </div>
-          <button class="small-ghost-btn" type="button" ${amInTeam ? "disabled" : ""}>
-            ${amInTeam ? "현재 팀" : "이 팀으로 이동"}
-          </button>
-        </div>
         <div class="mp-player-chips">
-          ${
-            members.length === 0
-              ? `<span style="font-size:0.8rem; color:var(--text-muted);">아직 팀원이 없어요</span>`
-              : members
-                  .map(
-                    (p) => `
-                  <span class="player-chip ${p.uid === mp.uid ? "is-me" : ""}">
-                    ${p.uid === room.hostId ? "👑 " : ""}${escapeHtml(p.name)}${p.uid === mp.uid ? " (나)" : ""}
-                  </span>`
-                  )
-                  .join("")
-          }
+          ${players
+            .map((p, idx) => {
+              const col = PLAYER_COLORS[idx % PLAYER_COLORS.length];
+              return `
+                <span class="player-chip ${p.uid === mp.uid ? "is-me" : ""}">
+                  <span class="team-dot" style="background:${col}; color:${col}; width:9px; height:9px;"></span>
+                  ${p.uid === room.hostId ? "👑 " : ""}${escapeHtml(p.name)}${p.uid === mp.uid ? " (나)" : ""}
+                </span>`;
+            })
+            .join("")}
         </div>
       `;
-
-      const joinBtn = box.querySelector(".small-ghost-btn");
-      if (!amInTeam) {
-        joinBtn.addEventListener("click", () => {
-          mp.roomRef.child(`players/${mp.uid}/teamId`).set(team.id);
-        });
-      }
       els.mpLobbyTeams.appendChild(box);
-    });
+    } else {
+      teams.forEach((team) => {
+        const members = players.filter((p) => p.teamId === team.id);
+        const amInTeam = members.some((p) => p.uid === mp.uid);
+
+        const box = document.createElement("div");
+        box.className = "mp-team-box";
+        box.style.borderColor = amInTeam ? team.color : "";
+        box.innerHTML = `
+          <div class="mp-team-box-head">
+            <div class="mp-team-title">
+              <span class="team-dot" style="background:${team.color}; color:${team.color};"></span>
+              <span>${escapeHtml(team.name)}</span>
+              <small style="color:var(--text-muted); font-weight:600;">(${members.length}명)</small>
+            </div>
+            <button class="small-ghost-btn" type="button" ${amInTeam ? "disabled" : ""}>
+              ${amInTeam ? "현재 팀" : "이 팀으로 이동"}
+            </button>
+          </div>
+          <div class="mp-player-chips">
+            ${
+              members.length === 0
+                ? `<span style="font-size:0.8rem; color:var(--text-muted);">아직 팀원이 없어요</span>`
+                : members
+                    .map(
+                      (p) => `
+                    <span class="player-chip ${p.uid === mp.uid ? "is-me" : ""}">
+                      ${p.uid === room.hostId ? "👑 " : ""}${escapeHtml(p.name)}${p.uid === mp.uid ? " (나)" : ""}
+                    </span>`
+                    )
+                    .join("")
+            }
+          </div>
+        `;
+
+        const joinBtn = box.querySelector(".small-ghost-btn");
+        if (!amInTeam) {
+          joinBtn.addEventListener("click", () => {
+            mp.roomRef.child(`players/${mp.uid}/teamId`).set(team.id);
+          });
+        }
+        els.mpLobbyTeams.appendChild(box);
+      });
+    }
 
     // Settings UI
     els.mpHostSettings.classList.toggle("hidden", !host);
@@ -574,13 +617,14 @@
     if (host) {
       document.querySelectorAll("[data-mp-setting]").forEach((group) => {
         const key = group.dataset.mpSetting;
+        const currentVal = key === "gameFormat" ? s.gameFormat || "team" : String(s[key]);
         group.querySelectorAll("button").forEach((btn) => {
-          const val = String(s[key]);
-          btn.classList.toggle("active", btn.dataset.value === val);
+          btn.classList.toggle("active", btn.dataset.value === currentVal);
         });
       });
     } else {
       els.mpGuestSettings.innerHTML = `
+        <div class="guest-setting-pill" style="grid-column:1/-1;"><small>경기 방식</small><strong>${ffa ? "🙋 개인전 (맞춘 사람 점수 할당)" : "👥 팀전"}</strong></div>
         <div class="guest-setting-pill"><small>턴 시간</small><strong>${s.turnSeconds || 60}초</strong></div>
         <div class="guest-setting-pill"><small>라운드</small><strong>${s.totalRounds > 0 ? s.totalRounds + "라운드" : "무제한"}</strong></div>
         <div class="guest-setting-pill"><small>패스 제한</small><strong>${s.passLimit > 0 ? s.passLimit + "회" : "무제한"}</strong></div>
@@ -596,6 +640,49 @@
     els.mpLobbyError.textContent = "";
 
     const players = getPlayersArray(room);
+    const deckIds = shuffle(getDeckWordIds(room.settings.difficulty || "All"));
+
+    if (isFfa(room)) {
+      if (players.length === 0) {
+        els.mpLobbyError.textContent = "참가자가 없습니다.";
+        return;
+      }
+      const playerOrder = players.map((p) => p.uid);
+      const updatedPlayers = {};
+      players.forEach((p, idx) => {
+        updatedPlayers[p.uid] = {
+          ...p,
+          color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+          score: 0,
+          stats: { guessed: 0, taboo: 0, pass: 0 },
+        };
+      });
+      const firstPlayer = updatedPlayers[playerOrder[0]];
+
+      await mp.roomRef.update({
+        phase: "ready",
+        round: 1,
+        activePlayerIndex: 0,
+        playerOrder,
+        players: updatedPlayers,
+        drawPile: deckIds,
+        lastTurnBanner: null,
+        turn: {
+          teamId: null,
+          clueGiverId: firstPlayer.uid,
+          clueGiverName: firstPlayer.name,
+          baseScore: 0,
+          passesUsed: 0,
+          cardId: null,
+          endAt: null,
+          pausedRemaining: null,
+          log: [],
+        },
+        lastEvent: null,
+      });
+      return;
+    }
+
     const teams = getTeamsArray(room);
     const activeTeams = teams.filter((t) => players.some((p) => p.teamId === t.id));
 
@@ -604,7 +691,6 @@
       return;
     }
 
-    const deckIds = shuffle(getDeckWordIds(room.settings.difficulty || "All"));
     const firstTeam = activeTeams[0];
     const firstTeamMembers = players.filter((p) => p.teamId === firstTeam.id);
     const firstGiver = firstTeamMembers[0];
@@ -626,6 +712,7 @@
       activeTeamOrder: 0,
       teams: updatedTeams,
       drawPile: deckIds,
+      lastTurnBanner: null,
       turn: {
         teamId: firstTeam.id,
         clueGiverId: firstGiver.uid,
@@ -660,17 +747,52 @@
     });
   }
 
+  function renderMpFfaScoreboard(container, room, highlightUid) {
+    const players = getPlayersArray(room);
+    container.innerHTML = "";
+    players.forEach((p, idx) => {
+      const col = p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length];
+      const tile = document.createElement("div");
+      tile.className = `score-tile${p.uid === highlightUid ? " active-turn" : ""}`;
+      tile.style.setProperty("--tile-color", col);
+      tile.innerHTML = `
+        <div class="score-tile-name">
+          <span class="team-dot" style="background:${col}; color:${col}; width:10px; height:10px;"></span>
+          <span>${escapeHtml(p.name)}</span>
+        </div>
+        <div class="score-tile-val">${p.score || 0}</div>
+      `;
+      container.appendChild(tile);
+    });
+  }
+
   function renderReady(room) {
     const totalR = room.settings.totalRounds;
     els.mpReadyRound.textContent =
       totalR > 0 ? `ROUND ${room.round} / ${totalR}` : `ROUND ${room.round} (무제한)`;
 
     const turn = room.turn;
-    const team = room.teams[turn.teamId];
-    renderMpScoreboard(els.mpReadyScoreboard, room, turn.teamId);
+    const ffa = isFfa(room);
 
-    els.mpReadyGiver.textContent = `${turn.clueGiverName} (${team ? team.name : ""})`;
-    els.mpReadyGiver.style.color = team ? team.color : "#fff";
+    if (room.lastTurnBanner && room.lastTurnBanner.text) {
+      els.mpReadyLastResult.className = `last-result-banner ${room.lastTurnBanner.type || "win"}`;
+      els.mpReadyLastResult.textContent = room.lastTurnBanner.text;
+      els.mpReadyLastResult.classList.remove("hidden");
+    } else {
+      els.mpReadyLastResult.classList.add("hidden");
+    }
+
+    if (ffa) {
+      renderMpFfaScoreboard(els.mpReadyScoreboard, room, turn.clueGiverId);
+      const giverObj = room.players && room.players[turn.clueGiverId];
+      els.mpReadyGiver.textContent = turn.clueGiverName;
+      els.mpReadyGiver.style.color = (giverObj && giverObj.color) || "#38bdf8";
+    } else {
+      const team = room.teams[turn.teamId];
+      renderMpScoreboard(els.mpReadyScoreboard, room, turn.teamId);
+      els.mpReadyGiver.textContent = `${turn.clueGiverName} (${team ? team.name : ""})`;
+      els.mpReadyGiver.style.color = team ? team.color : "#fff";
+    }
 
     const pileLen = Array.isArray(room.drawPile) ? room.drawPile.length : 0;
     els.mpReadyCardsLeft.textContent = pileLen;
@@ -678,11 +800,15 @@
     const role = getMyRole(room);
     els.mpMyRoleBanner.className = `my-role-banner role-${role}`;
     if (role === "giver") {
-      els.mpMyRoleBanner.innerHTML = `<strong>🎤 당신의 역할: 설명자</strong><br/>화면에 뜨는 제시어를 금지어 없이 설명하고, 팀원이 맞추면 <b>✅ 정답!</b>을 누르세요.`;
+      els.mpMyRoleBanner.innerHTML = ffa
+        ? `<strong>🎤 당신의 역할: 설명자 (개인전)</strong><br/>제시어를 설명하고, <b>맞춘 사람의 이름</b>을 누르면 점수가 올라가고 바로 다음 사람 차례로 넘어갑니다!`
+        : `<strong>🎤 당신의 역할: 설명자</strong><br/>화면에 뜨는 제시어를 금지어 없이 설명하고, 팀원이 맞추면 <b>✅ 정답!</b>을 누르세요.`;
     } else if (role === "watcher") {
       els.mpMyRoleBanner.innerHTML = `<strong>🚨 당신의 역할: 상대팀 감시자</strong><br/>당신 폰에도 카드가 보입니다! 설명자가 금지어를 말하면 즉시 <b>🚨 금지어 버저</b>를 누르세요!`;
     } else {
-      els.mpMyRoleBanner.innerHTML = `<strong>🤔 당신의 역할: 맞추는 팀원</strong><br/>당신 폰에는 카드가 숨겨집니다. 설명자의 말을 듣고 빠르게 정답을 외치세요!`;
+      els.mpMyRoleBanner.innerHTML = ffa
+        ? `<strong>🤔 당신의 역할: 정답 맞추기 (개인전)</strong><br/>당신 폰에는 카드가 숨겨집니다. 가장 먼저 정답을 외쳐 <b>+1점</b>을 획득하세요!`
+        : `<strong>🤔 당신의 역할: 맞추는 팀원</strong><br/>당신 폰에는 카드가 숨겨집니다. 설명자의 말을 듣고 빠르게 정답을 외치세요!`;
     }
 
     const canStart = role === "giver" || isHost(room);
@@ -701,7 +827,7 @@
       pile = shuffle(getDeckWordIds(room.settings.difficulty || "All"));
     }
     const firstCardId = pile.pop();
-    const team = room.teams[room.turn.teamId];
+    const team = !isFfa(room) && room.teams ? room.teams[room.turn.teamId] : null;
     const endAt = serverNow() + (room.settings.turnSeconds || 60) * 1000;
 
     await mp.roomRef.update({
@@ -719,15 +845,24 @@
   // ==================== ACTIVE PLAY SCREEN ====================
   function renderPlay(room) {
     const turn = room.turn;
-    const team = room.teams[turn.teamId];
+    const ffa = isFfa(room);
     const role = getMyRole(room);
 
-    els.mpPlayTeamDot.style.background = team.color;
-    els.mpPlayTeamDot.style.color = team.color;
-    els.mpPlayTeamName.textContent = `${team.name} · ${turn.clueGiverName}`;
-
-    const delta = computeMpTurnDelta(room);
-    els.mpPlayTurnScore.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+    if (ffa) {
+      const giverObj = room.players && room.players[turn.clueGiverId];
+      const col = (giverObj && giverObj.color) || "#38bdf8";
+      els.mpPlayTeamDot.style.background = col;
+      els.mpPlayTeamDot.style.color = col;
+      els.mpPlayTeamName.textContent = `개인전 · ${turn.clueGiverName}`;
+      els.mpPlayTurnScore.textContent = `${(giverObj && giverObj.score) || 0}`;
+    } else {
+      const team = room.teams[turn.teamId];
+      els.mpPlayTeamDot.style.background = team.color;
+      els.mpPlayTeamDot.style.color = team.color;
+      els.mpPlayTeamName.textContent = `${team.name} · ${turn.clueGiverName}`;
+      const delta = computeMpTurnDelta(room);
+      els.mpPlayTurnScore.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+    }
 
     const canControlPause = isHost(room) || role === "giver";
     els.btnMpPause.classList.toggle("hidden", !canControlPause);
@@ -735,11 +870,15 @@
     // Role strip
     els.mpPlayRoleStrip.className = `play-role-strip role-${role}`;
     if (role === "giver") {
-      els.mpPlayRoleStrip.textContent = "🎤 설명자 화면 — 금지어 없이 설명하세요!";
+      els.mpPlayRoleStrip.textContent = ffa
+        ? "🎤 설명자 (개인전) — 맞춘 사람 이름을 탭하면 점수가 올라가고 다음 사람으로 넘어갑니다!"
+        : "🎤 설명자 화면 — 금지어 없이 설명하세요!";
     } else if (role === "watcher") {
       els.mpPlayRoleStrip.textContent = "🚨 상대팀 감시자 — 금지어 사용 시 즉시 버저를 누르세요!";
     } else {
-      els.mpPlayRoleStrip.textContent = "🤔 맞추는 팀원 — 카드는 숨겨져 있습니다!";
+      els.mpPlayRoleStrip.textContent = ffa
+        ? "🤔 개인전 — 카드는 숨겨져 있습니다! 가장 먼저 정답을 외치세요!"
+        : "🤔 맞추는 팀원 — 카드는 숨겨져 있습니다!";
     }
 
     // Show card to giver & watcher, hide from guesser
@@ -758,33 +897,71 @@
       }
     } else {
       els.mpGuesserGiverName.textContent = turn.clueGiverName;
-      const log = Array.isArray(turn.log) ? turn.log : turn.log ? Object.values(turn.log) : [];
-      if (log.length === 0) {
-        els.mpGuesserFeed.innerHTML = `<p class="muted" style="text-align:center; margin:10px 0;">아직 완료된 카드가 없습니다.</p>`;
-      } else {
-        const badgeMap = { correct: "✅ 정답 (+1)", taboo: "🚨 금지어", pass: "⏭️ 패스" };
-        els.mpGuesserFeed.innerHTML = log
-          .slice()
-          .reverse()
-          .map((item) => {
-            const c = WORD_BY_ID.get(item.cardId);
-            return `<div class="feed-row"><span>${escapeHtml(c ? c.word : "")}</span><span>${badgeMap[item.result] || ""}</span></div>`;
-          })
+      if (ffa) {
+        const sorted = getPlayersArray(room).sort((a, b) => (b.score || 0) - (a.score || 0));
+        els.mpGuesserFeed.innerHTML = sorted
+          .map(
+            (p) =>
+              `<div class="feed-row"><span>${escapeHtml(p.name)}${p.uid === mp.uid ? " (나)" : ""}</span><span>${p.score || 0}점</span></div>`
+          )
           .join("");
+      } else {
+        const log = Array.isArray(turn.log) ? turn.log : turn.log ? Object.values(turn.log) : [];
+        if (log.length === 0) {
+          els.mpGuesserFeed.innerHTML = `<p class="muted" style="text-align:center; margin:10px 0;">아직 완료된 카드가 없습니다.</p>`;
+        } else {
+          const badgeMap = { correct: "✅ 정답 (+1)", taboo: "🚨 금지어", pass: "⏭️ 패스" };
+          els.mpGuesserFeed.innerHTML = log
+            .slice()
+            .reverse()
+            .map((item) => {
+              const c = WORD_BY_ID.get(item.cardId);
+              return `<div class="feed-row"><span>${escapeHtml(c ? c.word : "")}</span><span>${badgeMap[item.result] || ""}</span></div>`;
+            })
+            .join("");
+        }
       }
     }
 
     // Role-specific action docks
-    els.mpDockGiver.classList.toggle("hidden", role !== "giver");
-    els.mpDockWatcher.classList.toggle("hidden", role !== "watcher");
+    els.mpDockGiver.classList.toggle("hidden", ffa || role !== "giver");
+    els.mpDockGiverFfa.classList.toggle("hidden", !ffa || role !== "giver");
+    els.mpDockWatcher.classList.toggle("hidden", ffa || role !== "watcher");
     els.mpDockGuesser.classList.toggle("hidden", role !== "guesser");
 
     const passLimit = room.settings.passLimit || 0;
     const passesUsed = turn.passesUsed || 0;
+    const passRemaining = passLimit > 0 ? Math.max(0, passLimit - passesUsed) : Infinity;
+
+    if (ffa && role === "giver") {
+      const others = getPlayersArray(room).filter((p) => p.uid !== turn.clueGiverId);
+      els.mpFfaPlayers.innerHTML = "";
+      if (others.length === 0) {
+        const soloBtn = document.createElement("button");
+        soloBtn.type = "button";
+        soloBtn.className = "ffa-winner-btn";
+        soloBtn.textContent = "✅ 정답! (+1점 · 혼자 연습)";
+        soloBtn.addEventListener("click", () => awardFfaPointAndAdvance(mp.uid));
+        els.mpFfaPlayers.appendChild(soloBtn);
+      } else {
+        others.forEach((p, idx) => {
+          const col = p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length];
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ffa-winner-btn";
+          btn.innerHTML = `<span class="team-dot" style="background:${col}; color:${col}; width:10px; height:10px;"></span><span>${escapeHtml(p.name)}</span>`;
+          btn.addEventListener("click", () => awardFfaPointAndAdvance(p.uid));
+          els.mpFfaPlayers.appendChild(btn);
+        });
+      }
+      els.mpFfaPassLabel.textContent =
+        passLimit > 0 ? `⏭️ 패스 (${passRemaining}/${passLimit})` : "⏭️ 패스";
+      els.btnMpFfaPass.disabled = passRemaining === 0;
+    }
+
     if (passLimit > 0) {
-      const rem = Math.max(0, passLimit - passesUsed);
-      els.mpPassSub.textContent = `남음 ${rem}/${passLimit}`;
-      els.btnMpPass.disabled = rem === 0;
+      els.mpPassSub.textContent = `남음 ${passRemaining}/${passLimit}`;
+      els.btnMpPass.disabled = passRemaining === 0;
     } else {
       els.mpPassSub.textContent = "무제한";
       els.btnMpPass.disabled = false;
@@ -921,9 +1098,144 @@
     }
   }
 
+  async function awardFfaPointAndAdvance(winnerUid) {
+    const room = mp.roomData;
+    if (!room || room.phase !== "playing" || mp.actionBusy) return;
+    mp.actionBusy = true;
+    try {
+      const card = WORD_BY_ID.get(room.turn.cardId);
+      const winner = room.players && room.players[winnerUid];
+      const winnerName = winner ? winner.name : "참가자";
+      const newScore = ((winner && winner.score) || 0) + 1;
+      const newGuessed = ((winner && winner.stats && winner.stats.guessed) || 0) + 1;
+
+      const updates = {
+        [`players/${winnerUid}/score`]: newScore,
+        [`players/${winnerUid}/stats/guessed`]: newGuessed,
+        lastEvent: {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: "correct",
+          message: `🎉 ${winnerName}님이 "${card ? card.word : ""}" 정답! (+1점)`,
+        },
+        lastTurnBanner: {
+          type: "win",
+          text: `🎉 ${winnerName}님이 "${card ? card.word : ""}" 정답! (+1점)`,
+        },
+      };
+
+      await advanceFfaTurnUpdates(room, updates);
+    } finally {
+      setTimeout(() => {
+        mp.actionBusy = false;
+      }, 250);
+    }
+  }
+
+  async function handleMpFfaSecondary(result) {
+    const room = mp.roomData;
+    if (!room || room.phase !== "playing" || mp.actionBusy) return;
+    if (result === "pass") {
+      const limit = room.settings.passLimit || 0;
+      if (limit > 0 && (room.turn.passesUsed || 0) >= limit) return;
+    }
+    mp.actionBusy = true;
+    try {
+      const card = WORD_BY_ID.get(room.turn.cardId);
+      let pile = Array.isArray(room.drawPile) ? room.drawPile.slice() : [];
+      if (pile.length === 0) {
+        pile = shuffle(getDeckWordIds(room.settings.difficulty || "All"));
+      }
+      const nextCardId = pile.pop();
+      const giverId = room.turn.clueGiverId;
+      const giver = room.players && room.players[giverId];
+      const updates = {
+        drawPile: pile,
+        "turn/cardId": nextCardId,
+      };
+
+      if (result === "taboo") {
+        const penalty = room.settings.tabooPenalty || 0;
+        updates[`players/${giverId}/score`] = ((giver && giver.score) || 0) + penalty;
+        updates[`players/${giverId}/stats/taboo`] = ((giver && giver.stats && giver.stats.taboo) || 0) + 1;
+        updates.lastEvent = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: "taboo",
+          message: `🚨 ${giver ? giver.name : ""}님 금지어! ("${card ? card.word : ""}")`,
+        };
+      } else {
+        updates["turn/passesUsed"] = (room.turn.passesUsed || 0) + 1;
+        updates[`players/${giverId}/stats/pass`] = ((giver && giver.stats && giver.stats.pass) || 0) + 1;
+        updates.lastEvent = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: "pass",
+          message: `⏭️ 패스 ("${card ? card.word : ""}")`,
+        };
+      }
+      await mp.roomRef.update(updates);
+    } finally {
+      setTimeout(() => {
+        mp.actionBusy = false;
+      }, 220);
+    }
+  }
+
+  async function advanceFfaTurnUpdates(room, extraUpdates = {}) {
+    const order = Array.isArray(room.playerOrder) && room.playerOrder.length > 0
+      ? room.playerOrder
+      : getPlayersArray(room).map((p) => p.uid);
+    const activeIdx = room.activePlayerIndex || 0;
+    const isLastPlayer = activeIdx >= order.length - 1;
+    const isFinalRound = room.settings.totalRounds > 0 && room.round >= room.settings.totalRounds;
+
+    if (isLastPlayer && isFinalRound) {
+      await mp.roomRef.update({
+        ...extraUpdates,
+        phase: "gameover",
+        "turn/endAt": null,
+        "turn/pausedRemaining": null,
+      });
+      return;
+    }
+
+    const nextIdx = isLastPlayer ? 0 : activeIdx + 1;
+    const nextRound = isLastPlayer ? room.round + 1 : room.round;
+    const nextUid = order[nextIdx];
+    const nextPlayer = (room.players && room.players[nextUid]) || getPlayersArray(room)[0];
+
+    await mp.roomRef.update({
+      ...extraUpdates,
+      phase: "ready",
+      round: nextRound,
+      activePlayerIndex: nextIdx,
+      turn: {
+        teamId: null,
+        clueGiverId: nextPlayer.uid,
+        clueGiverName: nextPlayer.name,
+        baseScore: 0,
+        passesUsed: 0,
+        cardId: null,
+        endAt: null,
+        pausedRemaining: null,
+        log: [],
+      },
+    });
+  }
+
   async function finishMpTurn() {
     const room = mp.roomData;
     if (!room || room.phase !== "playing") return;
+
+    if (isFfa(room)) {
+      const card = WORD_BY_ID.get(room.turn.cardId);
+      await advanceFfaTurnUpdates(room, {
+        lastTurnBanner: {
+          type: "timeout",
+          text: `⏰ 시간 초과! 정답: "${card ? card.word : ""}"`,
+        },
+      });
+      return;
+    }
+
     const teamId = room.turn.teamId;
     const newScore = (room.turn.baseScore || 0) + computeMpTurnDelta(room);
 
@@ -1075,7 +1387,10 @@
 
   // ==================== GAME OVER SCREEN ====================
   function renderGameOver(room) {
-    const sorted = getTeamsArray(room).sort((a, b) => (b.score || 0) - (a.score || 0));
+    const ffa = isFfa(room);
+    const sorted = ffa
+      ? getPlayersArray(room).sort((a, b) => (b.score || 0) - (a.score || 0))
+      : getTeamsArray(room).sort((a, b) => (b.score || 0) - (a.score || 0));
     const topScore = sorted[0] ? sorted[0].score || 0 : 0;
     const winners = sorted.filter((t) => (t.score || 0) === topScore);
 
@@ -1090,18 +1405,22 @@
       els.mpWinnerSubtext.textContent = `${topScore}점으로 최종 승리를 거두었습니다!`;
     }
 
-    const medals = ["🥇", "🥈", "🥉", "4️⃣"];
+    const medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣"];
     els.mpFinalStandings.innerHTML = sorted
       .map((t, idx) => {
-        const st = t.stats || { correct: 0, taboo: 0, pass: 0 };
+        const st = t.stats || { correct: 0, guessed: 0, taboo: 0, pass: 0 };
+        const col = t.color || PLAYER_COLORS[idx % PLAYER_COLORS.length];
+        const statText = ffa
+          ? `정답 ${st.guessed || 0} · 금지어 ${st.taboo || 0} · 패스 ${st.pass || 0}`
+          : `정답 ${st.correct || 0} · 금지어 ${st.taboo || 0} · 패스 ${st.pass || 0}`;
         return `
           <div class="standing-row ${idx === 0 ? "rank-1" : ""}">
             <div class="standing-left">
               <span class="rank-medal">${medals[idx] || idx + 1}</span>
-              <span class="team-dot" style="background:${t.color}; color:${t.color};"></span>
+              <span class="team-dot" style="background:${col}; color:${col};"></span>
               <div class="standing-meta">
                 <strong>${escapeHtml(t.name)}</strong>
-                <small>정답 ${st.correct} · 금지어 ${st.taboo} · 패스 ${st.pass}</small>
+                <small>${statText}</small>
               </div>
             </div>
             <div class="standing-score">${t.score || 0}<small style="font-size:0.8rem; color:var(--text-muted); margin-left:3px;">점</small></div>
@@ -1213,7 +1532,7 @@
         btn.addEventListener("click", () => {
           if (!mp.roomRef || !isHost()) return;
           const raw = btn.dataset.value;
-          const val = key === "difficulty" ? raw : Number(raw);
+          const val = key === "difficulty" || key === "gameFormat" ? raw : Number(raw);
           mp.roomRef.child(`settings/${key}`).set(val);
         });
       });
@@ -1231,6 +1550,8 @@
     els.btnMpCorrect.addEventListener("click", () => handleMpCardAction("correct"));
     els.btnMpPass.addEventListener("click", () => handleMpCardAction("pass"));
     els.btnMpTaboo.addEventListener("click", () => handleMpCardAction("taboo"));
+    els.btnMpFfaTaboo.addEventListener("click", () => handleMpFfaSecondary("taboo"));
+    els.btnMpFfaPass.addEventListener("click", () => handleMpFfaSecondary("pass"));
     els.btnMpPause.addEventListener("click", () => toggleMpPause(true));
     els.btnMpResume.addEventListener("click", () => toggleMpPause(false));
     els.btnMpEndTurn.addEventListener("click", finishMpTurn);

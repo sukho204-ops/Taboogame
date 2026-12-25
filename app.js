@@ -2,7 +2,7 @@
   "use strict";
 
   const ALL_WORDS = Array.isArray(window.TABOO_WORDS) ? window.TABOO_WORDS : [];
-  const TEAM_COLORS = ["#f43f5e", "#38bdf8", "#10b981", "#f59e0b"];
+  const TEAM_COLORS = ["#f43f5e", "#38bdf8", "#10b981", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6", "#fb923c"];
 
   // ==================== SOUND ENGINE (Web Audio API) ====================
   class SoundFX {
@@ -79,6 +79,7 @@
   const state = {
     screen: "setup",
     settings: {
+      gameFormat: "team", // "team" | "ffa"
       turnSeconds: 60,
       totalRounds: 3, // 0 = unlimited
       passLimit: 0, // 0 = unlimited
@@ -97,6 +98,7 @@
     drawPile: [],
     currentRound: 1,
     currentTeamIndex: 0,
+    lastResultBanner: null,
 
     // Turn runtime
     timerId: null,
@@ -120,6 +122,8 @@
     soundIcon: $("sound-icon"),
 
     // Setup
+    localRosterTitle: $("local-roster-title"),
+    localRosterHelper: $("local-roster-helper"),
     teamList: $("team-list"),
     btnAddTeam: $("btn-add-team"),
     difficultySelector: $("difficulty-selector"),
@@ -133,6 +137,7 @@
     // Ready
     readyRoundPill: $("ready-round-pill"),
     readyScoreboard: $("ready-scoreboard"),
+    readyLastResult: $("ready-last-result"),
     readyTeamName: $("ready-team-name"),
     readyCardsLeft: $("ready-cards-left"),
     btnBeginTurn: $("btn-begin-turn"),
@@ -152,6 +157,12 @@
     cardWord: $("card-word"),
     cardTabooList: $("card-taboo-list"),
     cardFeedbackBadge: $("card-feedback-badge"),
+    localDockTeam: $("local-dock-team"),
+    localDockFfa: $("local-dock-ffa"),
+    localFfaPlayers: $("local-ffa-players"),
+    btnLocalFfaTaboo: $("btn-local-ffa-taboo"),
+    btnLocalFfaPass: $("btn-local-ffa-pass"),
+    localFfaPassLabel: $("local-ffa-pass-label"),
     btnActionTaboo: $("btn-action-taboo"),
     btnActionPass: $("btn-action-pass"),
     btnActionCorrect: $("btn-action-correct"),
@@ -231,17 +242,35 @@
   }
 
   // ==================== SETUP RENDERING ====================
+  function isLocalFfa() {
+    return state.settings.gameFormat === "ffa";
+  }
+
   function renderTeams() {
+    const ffa = isLocalFfa();
+    const maxCount = ffa ? 8 : 4;
+    if (els.localRosterTitle) {
+      els.localRosterTitle.textContent = ffa ? "🙋 참가자 설정 (개인전)" : "👥 팀 설정";
+    }
+    if (els.btnAddTeam) {
+      els.btnAddTeam.textContent = ffa ? "+ 참가자 추가" : "+ 팀 추가";
+    }
+    if (els.localRosterHelper) {
+      els.localRosterHelper.textContent = ffa
+        ? "개인전: 설명자가 맞춘 참가자의 이름을 누르면 +1점이 올라가고 바로 다음 사람으로 넘어갑니다."
+        : "1팀만 남기면 혼자 연습(솔로) 모드로 플레이할 수 있어요.";
+    }
+
     els.teamList.innerHTML = "";
     state.teams.forEach((team, idx) => {
       const row = document.createElement("div");
       row.className = "team-row";
       row.innerHTML = `
         <span class="team-dot" style="background:${team.color}; color:${team.color};"></span>
-        <input class="team-input" type="text" maxlength="20" value="${escapeHtml(team.name)}" aria-label="팀 ${idx + 1} 이름" />
+        <input class="team-input" type="text" maxlength="20" value="${escapeHtml(team.name)}" aria-label="${ffa ? "참가자" : "팀"} ${idx + 1} 이름" />
         ${
           state.teams.length > 1
-            ? `<button class="team-remove-btn" type="button" title="팀 삭제">✕</button>`
+            ? `<button class="team-remove-btn" type="button" title="삭제">✕</button>`
             : ""
         }
       `;
@@ -251,7 +280,7 @@
       });
       input.addEventListener("blur", () => {
         if (!team.name.trim()) {
-          team.name = `Team ${String.fromCharCode(65 + idx)}`;
+          team.name = ffa ? `플레이어 ${idx + 1}` : `Team ${String.fromCharCode(65 + idx)}`;
           input.value = team.name;
         }
       });
@@ -266,7 +295,7 @@
       els.teamList.appendChild(row);
     });
 
-    els.btnAddTeam.disabled = state.teams.length >= 4;
+    els.btnAddTeam.disabled = state.teams.length >= maxCount;
   }
 
   function renderCategoryChips() {
@@ -345,6 +374,7 @@
     state.drawPile = shuffle(filtered);
     state.currentRound = 1;
     state.currentTeamIndex = 0;
+    state.lastResultBanner = null;
 
     openReadyScreen();
   }
@@ -356,6 +386,16 @@
       totalR > 0 ? `ROUND ${state.currentRound} / ${totalR}` : `ROUND ${state.currentRound} (무제한)`;
 
     renderScoreboard(els.readyScoreboard, state.currentTeamIndex);
+
+    if (els.readyLastResult) {
+      if (state.lastResultBanner && state.lastResultBanner.text) {
+        els.readyLastResult.className = `last-result-banner ${state.lastResultBanner.type || "win"}`;
+        els.readyLastResult.textContent = state.lastResultBanner.text;
+        els.readyLastResult.classList.remove("hidden");
+      } else {
+        els.readyLastResult.classList.add("hidden");
+      }
+    }
 
     els.readyTeamName.textContent = team.name;
     els.readyTeamName.style.color = team.color;
@@ -390,10 +430,98 @@
     els.tabooBtnSub.textContent =
       state.settings.tabooPenalty === -1 ? "-1점 · ←" : "0점 · ←";
 
+    const ffa = isLocalFfa();
+    els.localDockTeam.classList.toggle("hidden", ffa);
+    els.localDockFfa.classList.toggle("hidden", !ffa);
+
+    if (ffa) {
+      renderLocalFfaButtons();
+    }
+
     updatePlayHUD();
     renderCurrentCard();
     showScreen("play");
     startTimer();
+  }
+
+  function renderLocalFfaButtons() {
+    els.localFfaPlayers.innerHTML = "";
+    const others = state.teams.filter((_, idx) => idx !== state.currentTeamIndex);
+    if (others.length === 0) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ffa-winner-btn";
+      btn.textContent = "✅ 정답! (+1점 · 혼자 연습)";
+      btn.addEventListener("click", () => awardLocalFfaPointAndAdvance(state.currentTeamIndex));
+      els.localFfaPlayers.appendChild(btn);
+      return;
+    }
+    state.teams.forEach((p, idx) => {
+      if (idx === state.currentTeamIndex) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ffa-winner-btn";
+      btn.innerHTML = `<span class="team-dot" style="background:${p.color}; color:${p.color}; width:10px; height:10px;"></span><span>${escapeHtml(p.name)}</span>`;
+      btn.addEventListener("click", () => awardLocalFfaPointAndAdvance(idx));
+      els.localFfaPlayers.appendChild(btn);
+    });
+  }
+
+  function awardLocalFfaPointAndAdvance(winnerIdx) {
+    if (state.screen !== "play" || state.isPaused || !state.currentCard) return;
+    stopTimer();
+    sfx.correct();
+
+    const winner = state.teams[winnerIdx];
+    const word = state.currentCard.word;
+    winner.score += 1;
+    winner.stats.correct += 1;
+    state.lastResultBanner = {
+      type: "win",
+      text: `🎉 ${winner.name}님이 "${word}" 정답! (+1점)`,
+    };
+    advanceLocalFfaTurn();
+  }
+
+  function handleLocalFfaSecondary(result) {
+    if (state.screen !== "play" || state.isPaused || !state.currentCard) return;
+    const giver = state.teams[state.currentTeamIndex];
+
+    if (result === "pass") {
+      if (state.settings.passLimit > 0 && state.passesUsed >= state.settings.passLimit) return;
+      state.passesUsed += 1;
+      giver.stats.pass += 1;
+      sfx.pass();
+      flashFeedback("pass", "PASS ⏭️");
+    } else if (result === "taboo") {
+      giver.score += state.settings.tabooPenalty;
+      giver.stats.taboo += 1;
+      sfx.taboo();
+      flashFeedback("taboo", state.settings.tabooPenalty === -1 ? "-1 금지어! 🚨" : "금지어! 🚨");
+    }
+
+    state.currentCard = drawNextCard();
+    updatePlayHUD();
+    renderCurrentCard(`anim-${result}`);
+  }
+
+  function advanceLocalFfaTurn() {
+    const isLastPlayer = state.currentTeamIndex >= state.teams.length - 1;
+    const isFinalRound =
+      state.settings.totalRounds > 0 && state.currentRound >= state.settings.totalRounds;
+
+    if (isLastPlayer && isFinalRound) {
+      openGameOverScreen();
+      return;
+    }
+
+    if (isLastPlayer) {
+      state.currentRound += 1;
+      state.currentTeamIndex = 0;
+    } else {
+      state.currentTeamIndex += 1;
+    }
+    openReadyScreen();
   }
 
   function startTimer() {
@@ -447,17 +575,26 @@
   }
 
   function updatePlayHUD() {
-    const delta = computeTurnDelta();
-    els.playTurnScore.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+    if (isLocalFfa()) {
+      const giver = state.teams[state.currentTeamIndex];
+      els.playTurnScore.textContent = `${giver.score}`;
+    } else {
+      const delta = computeTurnDelta();
+      els.playTurnScore.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+    }
 
     const limit = state.settings.passLimit;
     if (limit > 0) {
       const rem = Math.max(0, limit - state.passesUsed);
       els.passBtnSub.textContent = `남음 ${rem}/${limit} · ↓`;
       els.btnActionPass.disabled = rem === 0;
+      els.localFfaPassLabel.textContent = `⏭️ 패스 (${rem}/${limit})`;
+      els.btnLocalFfaPass.disabled = rem === 0;
     } else {
       els.passBtnSub.textContent = "무제한 · ↓";
       els.btnActionPass.disabled = false;
+      els.localFfaPassLabel.textContent = "⏭️ 패스";
+      els.btnLocalFfaPass.disabled = false;
     }
   }
 
@@ -525,6 +662,16 @@
     stopTimer();
     state.isPaused = false;
     els.pauseOverlay.classList.add("hidden");
+
+    if (isLocalFfa()) {
+      const word = state.currentCard ? state.currentCard.word : "";
+      state.lastResultBanner = {
+        type: "timeout",
+        text: `⏰ 시간 초과! 정답: "${word}"`,
+      };
+      advanceLocalFfaTurn();
+      return;
+    }
 
     applyTurnScoresToCurrentTeam();
     renderSummaryScreen();
@@ -798,13 +945,15 @@
       if (sfx.enabled) sfx.correct();
     });
 
-    // Teams
+    // Teams / Players
     els.btnAddTeam.addEventListener("click", () => {
-      if (state.teams.length >= 4) return;
+      const ffa = isLocalFfa();
+      const maxCount = ffa ? 8 : 4;
+      if (state.teams.length >= maxCount) return;
       const idx = state.teams.length;
       state.teams.push({
         id: state.nextTeamId++,
-        name: `Team ${String.fromCharCode(65 + idx)}`,
+        name: ffa ? `플레이어 ${idx + 1}` : `Team ${String.fromCharCode(65 + idx)}`,
         color: TEAM_COLORS[idx % TEAM_COLORS.length],
         score: 0,
         stats: { correct: 0, taboo: 0, pass: 0 },
@@ -813,13 +962,30 @@
     });
 
     // Segmented settings
-    document.querySelectorAll(".segmented").forEach((group) => {
+    document.querySelectorAll(".segmented[data-setting]").forEach((group) => {
       const key = group.dataset.setting;
       group.querySelectorAll("button").forEach((btn) => {
         btn.addEventListener("click", () => {
           group.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
-          state.settings[key] = Number(btn.dataset.value);
+          state.settings[key] = key === "gameFormat" ? btn.dataset.value : Number(btn.dataset.value);
+          if (key === "gameFormat") {
+            const ffa = btn.dataset.value === "ffa";
+            if (ffa && state.teams.length === 2 && state.teams[0].name === "Team A" && state.teams[1].name === "Team B") {
+              state.teams[0].name = "플레이어 1";
+              state.teams[1].name = "플레이어 2";
+              state.teams.push({
+                id: state.nextTeamId++,
+                name: "플레이어 3",
+                color: TEAM_COLORS[2],
+                score: 0,
+                stats: { correct: 0, taboo: 0, pass: 0 },
+              });
+            } else if (!ffa && state.teams.length > 4) {
+              state.teams = state.teams.slice(0, 4);
+            }
+            renderTeams();
+          }
         });
       });
     });
@@ -857,6 +1023,8 @@
     els.btnActionCorrect.addEventListener("click", () => handleCardAction("correct"));
     els.btnActionTaboo.addEventListener("click", () => handleCardAction("taboo"));
     els.btnActionPass.addEventListener("click", () => handleCardAction("pass"));
+    els.btnLocalFfaTaboo.addEventListener("click", () => handleLocalFfaSecondary("taboo"));
+    els.btnLocalFfaPass.addEventListener("click", () => handleLocalFfaSecondary("pass"));
 
     els.btnPause.addEventListener("click", () => setPaused(true));
     els.btnResume.addEventListener("click", () => setPaused(false));
@@ -907,6 +1075,17 @@
 
       if (state.screen !== "play" || state.isPaused) return;
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+
+      if (isLocalFfa()) {
+        if (e.key === "ArrowLeft" || e.key === "Backspace") {
+          e.preventDefault();
+          handleLocalFfaSecondary("taboo");
+        } else if (e.key === "ArrowDown" || e.key.toLowerCase() === "p") {
+          e.preventDefault();
+          handleLocalFfaSecondary("pass");
+        }
+        return;
+      }
 
       if (e.code === "Space" || e.key === "ArrowRight") {
         e.preventDefault();
